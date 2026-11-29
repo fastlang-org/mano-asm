@@ -1,0 +1,9 @@
+# FastLang Build Artifacts
+build/
+*.exe
+*.o
+*.obj
+*.pdb
+*.cpp
+# Packages cache and local dependencies
+packages/

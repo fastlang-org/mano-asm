@@ -1,0 +1,254 @@
+import std::fmt;
+import ast;
+
+using fast_std; //! due to a bug we need to use "fast_std" for the code to work
+
+public struct SymbolEntry -> {
+    public -> {
+        str name;
+        int32 address;
+    }
+}
+
+public struct EncodedInstruction -> {
+    public -> {
+        int32 address;
+        int32 code;
+        str opcode;
+        str operand;
+    }
+}
+
+public struct AssemblerState -> {
+    public -> {
+        SymbolEntry symbols[64];
+        int32 symbol_count = 0;
+        EncodedInstruction encoded[64];
+        int32 encoded_count = 0;
+    }
+}
+
+
+fn find_symbol(symbols: SymbolEntry[], count: int32, name: str) -> int32 {
+    for (int32 i = 0; i < count; i = i + 1) {
+        if (symbols[i].name == name) {
+            return symbols[i].address;
+        }
+    }
+    return 0;
+}
+
+blueprint ParsedLine = {
+    str label_name;
+    str opcode;
+    str operand;
+    bool has_line;
+}
+
+fn parse_line_tokens(line: str) -> ParsedLine {
+    ParsedLine res;
+    res.label_name = "";
+    res.opcode = "";
+    res.operand = "";
+    res.has_line = false;
+    // 2. Extract words
+    usize idx = 0;
+    usize stop = line.len;
+    str words[4];
+    int32 word_count = 0;
+
+    while (idx < stop && word_count < 4) {
+        while (idx < stop && (line[idx] as char).is_space()) { //! as char also due to a dug "str & char[]"
+            idx = idx + 1;
+        }
+        if (idx >= stop || line[idx] == '/') {
+            break;
+        }
+        usize start = idx;
+        while (idx < stop && line[idx] != '/' && !(line[idx] as char).is_space()) {
+            idx = idx + 1;
+        }
+        words[word_count] = line.slice(start, idx);
+        word_count = word_count + 1;
+    }
+
+    if (word_count == 0) {
+        return res;
+    }
+    res.has_line = true;
+
+    int32 current = 0;
+    str first = words[0];
+    if (first.len > 0 && first[first.len - 1] == ',') {
+        auto label_chars = first.slice(0, first.len - 1);
+        res.label_name = label_chars;
+        current = 1;
+    }
+
+    if (current < word_count) {
+        res.opcode = words[current];
+        current = current + 1;
+    }
+
+    if (current < word_count) {
+        res.operand = words[current];
+        current = current + 1;
+    }
+
+    if (current < word_count && words[current] == "I") {
+        res.operand = res.operand + " I";
+    }
+
+    return res;
+}
+
+public fn assemble(source_code: str) -> AssemblerState {
+    AssemblerState state;
+
+    // Parse source string into individual lines split by newline
+    ParsedLine parsed_lines[64];
+    int32 line_count = 0;
+    usize pos = 0;
+    while (pos < source_code.len && line_count < 64) {
+        usize start = pos;
+        while (pos < source_code.len && source_code[pos] != '\n') {
+            pos = pos + 1;
+        }
+        auto line_str = source_code.slice(start, pos);
+        pos = pos + 1;
+        ParsedLine pl = parse_line_tokens(line_str);
+        if (pl.has_line && pl.opcode.len > 0) {
+            parsed_lines[line_count] = pl;
+            line_count = line_count + 1;
+        }
+    }
+
+    // Build AST & Token Linked-List Chain using Tokens[opcode] 
+    Token tokens_nodes[64];
+    Symbol ls_symbols[64];
+    Symbol rs_symbols[64];
+    Token* token_head = &tokens_nodes[0];
+
+    for (int32 i = 0; i < line_count; i = i + 1) {
+        ParsedLine pl = parsed_lines[i];
+
+        if (pl.label_name.len > 0) {
+            ls_symbols[i].kind = SymbolKind::IDN;
+            ls_symbols[i].idn_val = pl.label_name;
+        } else {
+            ls_symbols[i].kind = SymbolKind::NON;
+        }
+
+        if (pl.operand.len > 0) {
+            rs_symbols[i].kind = SymbolKind::IDN;
+            rs_symbols[i].idn_val = pl.operand;
+        } else {
+            rs_symbols[i].kind = SymbolKind::NON;
+        }
+
+        STATEMENT stm;
+        stm.ls = &ls_symbols[i];
+        stm.rs = &rs_symbols[i];
+
+        tokens_nodes[i].stm = stm;
+
+        if (i > 0) {
+            tokens_nodes[i - 1].aft = &tokens_nodes[i];
+        }
+
+        // The node is linked above; the enum is reconstructed from its opcode when consumed.
+    }
+
+    // Pass 1: Build Symbol Table
+    int32 location = 0;
+    for (int32 i = 0; i < line_count; i = i + 1) {
+        ParsedLine pl = parsed_lines[i];
+        str op = pl.opcode.to_upper();
+
+        if (op == "ORG") {
+            location = numberfy("0x" + pl.operand);
+        } else if (op == "END") {
+            break;
+        } else {
+            if (pl.label_name.len > 0) {
+                state.symbols[state.symbol_count].name = pl.label_name;
+                state.symbols[state.symbol_count].address = location;
+                state.symbol_count = state.symbol_count + 1;
+            }
+            location = location + 1;
+        }
+    }
+
+    // Pass 2: Generate Machine Code
+    location = 0;
+    Token* token_cursor = token_head;
+    for (int32 i = 0; i < line_count; i = i + 1) {
+        ParsedLine pl = parsed_lines[i];
+        str op = pl.opcode.to_upper();
+        Token* current_token = token_cursor;
+        if (i + 1 < line_count) {
+            token_cursor = token_cursor.aft;
+        }
+
+        if (op == "ORG") {
+            location = numberfy("0x" + pl.operand);
+        } else if (op == "END") {
+            break;
+        } else {
+            Tokens tok = Tokens[op](current_token);
+            int32 machine_val = 0;
+
+            // 1. Check fixed/register/IO instructions
+            int32 fixed = tok.value();
+            if (fixed >= 0) {
+                machine_val = fixed;
+            } else {
+                // 2. Check memory instructions
+                int32 m_prefix = tok.memory_prefix();
+                if (m_prefix >= 0) {
+                    str opr = pl.operand;
+                    bool indirect = false;
+                    if (opr.len >= 2 && opr[opr.len - 2] == ' ' && opr[opr.len - 1] == 'I') {
+                        indirect = true;
+                        auto operand_chars = opr.slice(0, opr.len - 2);
+                        opr = operand_chars;
+                    }
+                    int32 sym_addr = find_symbol(state.symbols, state.symbol_count, opr);
+                    machine_val = m_prefix + sym_addr;
+                    if (indirect) {
+                        machine_val = machine_val + 0x8000;
+                    }
+                } else if (op == "HEX") {
+                    machine_val = numberfy("0x" + pl.operand);
+                } else if (op == "DEC") {
+                    machine_val = numberfy(pl.operand);
+                }
+            }
+
+            state.encoded[state.encoded_count].address = location;
+            state.encoded[state.encoded_count].code = machine_val;
+            state.encoded[state.encoded_count].opcode = pl.opcode;
+            state.encoded[state.encoded_count].operand = pl.operand;
+            state.encoded_count = state.encoded_count + 1;
+
+            location = location + 1;
+        }
+    }
+
+    return state;
+}
+
+public fn print_assembler_output(state: AssemblerState) -> void {
+    println("SYMBOL TABLE");
+    println("------------");
+    for (int32 i = 0; i < state.symbol_count; i = i + 1) {
+        println(state.symbols[i].name, "  ", stringify(state.symbols[i].address, 16, 4));
+    }
+    println("");
+
+    println("MACHINE CODE");
+    println("------------");
+    for (int32 i = 0; i < state.encoded_count; i = i + 1) {
+        println(stringify(state.encoded[i].address, 16, 4), "  ", stringify(state.encoded[i].code, 2, 16), "  (0x", stringify(state.encoded[i].code, 16, 4), ")  ", state.encoded[i].opcode, " ", state.encoded[i].operand);
+    }
+}

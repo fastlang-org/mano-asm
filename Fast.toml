@@ -1,0 +1,15 @@
+[package]
+name = "fast-asm"
+version = "0.1.0"
+type = "bin"
+main = "src/main.fast"
+license = "MIT"
+backend = "cpp"
+
+[scripts]
+
+[dependencies]
+
+[paths]
+packages = "packages"
+libraries = []

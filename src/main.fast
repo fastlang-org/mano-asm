@@ -1,0 +1,30 @@
+import assembler;
+
+fn main() -> void {
+    source := #{
+        / Mano accumulation example
+        ORG 100 / Program origin
+        LDA ADS / Load first operand
+        STA PTR
+        LDA NBR
+        STA CTR
+        CLA
+        LOP, ADD PTR I
+        ISZ PTR
+        ISZ CTR
+        BUN LOP
+        STA SUM
+        HLT
+        ADS, HEX 150
+        PTR, HEX 0
+        NBR, DEC -100
+        CTR, HEX 0
+        SUM, HEX 0
+        ORG 150
+        DEC 75
+        DEC 23
+        END 
+        };
+     state := assemble(source);
+    print_assembler_output(state);
+}

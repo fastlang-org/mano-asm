@@ -1,0 +1,97 @@
+public enum SymbolKind : uint8 {
+    [0] = NON,
+    [1] = NUM,
+    [2] = IDN,
+}
+
+public blueprint Symbol = {
+    SymbolKind kind;
+    int32 int_val;
+    str idn_val;
+}
+
+public blueprint STATEMENT = {
+    Symbol* ls;
+    Symbol* rs;
+}
+
+public struct Token -> {
+    public -> {
+        STATEMENT stm;
+        Token* aft;
+    }
+}
+
+public enum Tokens : str {
+    ["AND"] = AND(Token*),
+    ["ORG"] = ORG(Token*),
+    ["LDA"] = LDA(Token*),
+    ["STA"] = STA(Token*),
+    ["ADD"] = ADD(Token*),
+    ["BUN"] = BUN(Token*),
+    ["BSA"] = BSA(Token*),
+    ["ISZ"] = ISZ(Token*),
+    ["CLA"] = CLA(Token*),
+    ["CLE"] = CLE(Token*),
+    ["CMA"] = CMA(Token*),
+    ["CME"] = CME(Token*),
+    ["CIR"] = CIR(Token*),
+    ["CIL"] = CIL(Token*),
+    ["INC"] = INC(Token*),
+    ["SPA"] = SPA(Token*),
+    ["SNA"] = SNA(Token*),
+    ["SZA"] = SZA(Token*),
+    ["SZE"] = SZE(Token*),
+    ["HLT"] = HLT(Token*),
+    ["INP"] = INP(Token*),
+    ["OUT"] = OUTPUT(Token*),
+    ["SKI"] = SKI(Token*),
+    ["SKO"] = SKO(Token*),
+    ["ION"] = ION(Token*),
+    ["IOF"] = IOF(Token*),
+    ["DEC"] = DEC(Token*),
+    ["HEX"] = HEX(Token*),
+    ["END"] = END(Token*),
+    ("UNK") = UNK(Token*),
+}
+
+public impl Tokens -> {
+    fn value() -> int32 {
+        match (this) -> {
+            CLA(t) => return 0x7800;
+            CLE(t) => return 0x7400;
+            CMA(t) => return 0x7200;
+            CME(t) => return 0x7100;
+            CIR(t) => return 0x7080;
+            CIL(t) => return 0x7040;
+            INC(t) => return 0x7020;
+            SPA(t) => return 0x7010;
+            SNA(t) => return 0x7008;
+            SZA(t) => return 0x7004;
+            SZE(t) => return 0x7002;
+            HLT(t) => return 0x7001;
+            INP(t) => return 0xF800;
+            OUTPUT(t) => return 0xF400;
+            SKI(t) => return 0xF200;
+            SKO(t) => return 0xF100;
+            ION(t) => return 0xF080;
+            IOF(t) => return 0xF040;
+            _ => return -1;
+        }
+        return -1;
+    }
+
+    fn memory_prefix() -> int32 {
+        match (this) -> {
+            AND(t) => return 0x0000;
+            ADD(t) => return 0x1000;
+            LDA(t) => return 0x2000;
+            STA(t) => return 0x3000;
+            BUN(t) => return 0x4000;
+            BSA(t) => return 0x5000;
+            ISZ(t) => return 0x6000;
+            _ => return -1;
+        }
+        return -1;
+    }
+}
